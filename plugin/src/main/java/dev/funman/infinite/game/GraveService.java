@@ -1,6 +1,7 @@
 package dev.funman.infinite.game;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.format.NamedTextColor;
@@ -59,22 +60,33 @@ public final class GraveService implements Listener {
             return;
         }
         at.getBlock().setType(Material.CHEST, false);
-        if (!(at.getBlock().getState() instanceof TileState tile)) {
+        if (!(at.getBlock().getState() instanceof TileState tile)
+                || !(at.getBlock().getState() instanceof org.bukkit.block.Container)) {
+            dropAll(player.getWorld(), at, items);
             return;
         }
         tile.getPersistentDataContainer().set(graveKey, PersistentDataType.BYTE, (byte) 1);
         tile.getPersistentDataContainer().set(ownerKey, PersistentDataType.STRING, player.getUniqueId().toString());
         tile.update();
-        Inventory inv = ((org.bukkit.block.Container) at.getBlock().getState()).getInventory();
-        for (ItemStack item : items) {
-            inv.addItem(item);
+        if (!(at.getBlock().getState() instanceof org.bukkit.block.Container container)) {
+            dropAll(player.getWorld(), at, items);
+            return;
         }
+        Inventory inv = container.getInventory();
+        HashMap<Integer, ItemStack> leftover = inv.addItem(items.toArray(ItemStack[]::new));
+        dropAll(player.getWorld(), at, leftover.values());
         player.sendMessage(Component.text(
                 "A gravestone holds your items at "
                         + at.getBlockX() + " " + at.getBlockY() + " " + at.getBlockZ()
                         + ".",
                 NamedTextColor.GOLD
         ));
+        if (!leftover.isEmpty()) {
+            player.sendMessage(Component.text(
+                    "The chest was full. The rest is on the ground next to it.",
+                    NamedTextColor.GRAY
+            ));
+        }
     }
 
     @EventHandler(ignoreCancelled = true)
@@ -117,6 +129,14 @@ public final class GraveService implements Listener {
         }
         Byte flag = tile.getPersistentDataContainer().get(graveKey, PersistentDataType.BYTE);
         return flag != null && flag == 1;
+    }
+
+    private static void dropAll(org.bukkit.World world, Location at, Iterable<ItemStack> items) {
+        for (ItemStack item : items) {
+            if (item != null && item.getType() != Material.AIR) {
+                world.dropItemNaturally(at, item);
+            }
+        }
     }
 
     private static boolean isEmpty(Inventory inventory) {

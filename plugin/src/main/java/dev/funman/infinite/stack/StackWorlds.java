@@ -104,9 +104,19 @@ public final class StackWorlds {
         return spawn;
     }
 
-    /** Bukkit still names dimensions; the save on disk is the numbered pack folder. */
+    /**
+     * Bukkit name for one dimension of a seed. Paper 26.2 stores the region files
+     * inside the main level; the name is what distinguishes seeds.
+     * Seed 0 uses {@code 0}, {@code 0_nether}, and {@code 0_the_end} so they match
+     * the level Paper loads from {@code level-name}.
+     */
     public String worldName(int seedIndex, InfiniteDimension dimension) {
-        return packName(seedIndex);
+        String dim = switch (dimension) {
+            case NETHER -> "nether";
+            case END -> "end";
+            case OVERWORLD -> "overworld";
+        };
+        return SeedNames.worldName(seedIndex, dim);
     }
 
     private World loadDimension(int seedIndex, InfiniteDimension dimension) {
@@ -116,9 +126,28 @@ public final class StackWorlds {
             applyBorder(loaded, dimension, seedIndex);
             return loaded;
         }
-        throw new IllegalStateException("Dimension " + dimension + " missing from seed pack " + seedIndex
-                + " (expected " + packName(seedIndex) + "/dimensions/minecraft/"
-                + dimension.worldSuffix() + " in the same save as the Overworld)");
+        if (dimension == InfiniteDimension.OVERWORLD) {
+            throw new IllegalStateException("Overworld missing from seed " + seedIndex);
+        }
+        return openDimension(seedIndex, dimension);
+    }
+
+    /** Nether or End that Paper did not already load with the main level. */
+    private World openDimension(int seedIndex, InfiniteDimension dimension) {
+        String name = worldName(seedIndex, dimension);
+        plugin.getLogger().info("Opening " + name + " (" + dimension + ", seed " + seedFor(seedIndex) + ")");
+        WorldCreator creator = new WorldCreator(name);
+        creator.seed(seedFor(seedIndex));
+        creator.environment(dimension.environment());
+        creator.type(WorldType.NORMAL);
+        creator.generateStructures(true);
+        World created = creator.createWorld();
+        if (created == null) {
+            throw new IllegalStateException("Failed to open " + name);
+        }
+        remember(seedIndex, dimension, created);
+        applyBorder(created, dimension, seedIndex);
+        return created;
     }
 
     private void ensurePack(int seedIndex) {
@@ -161,18 +190,8 @@ public final class StackWorlds {
 
     private int seedIndexOf(World world) {
         File root = packRoot(world);
-        if (root != null) {
-            try {
-                return Integer.parseInt(root.getName());
-            } catch (NumberFormatException ignored) {
-                // fall through
-            }
-        }
-        Located parsed = parseWorldName(world.getName());
-        if (parsed != null) {
-            return parsed.seedIndex();
-        }
-        return 0;
+        String folder = root == null ? null : root.getName();
+        return SeedNames.seedIndex(world.getName(), folder);
     }
 
     static File packRoot(World world) {
@@ -211,22 +230,18 @@ public final class StackWorlds {
         }
     }
 
-    /** `0`, leftover `0_nether` API names, etc. */
+    /** `0`, `0_nether`, `0_the_end`, and the same shape for every other seed. */
     public static Located parseWorldName(String name) {
-        InfiniteDimension dim = InfiniteDimension.OVERWORLD;
-        String indexPart = name;
-        if (name.endsWith("_the_end")) {
-            dim = InfiniteDimension.END;
-            indexPart = name.substring(0, name.length() - "_the_end".length());
-        } else if (name.endsWith("_nether")) {
-            dim = InfiniteDimension.NETHER;
-            indexPart = name.substring(0, name.length() - "_nether".length());
-        }
-        try {
-            return new Located(Integer.parseInt(indexPart), dim, null);
-        } catch (NumberFormatException ignored) {
+        SeedNames.Parsed parsed = SeedNames.parse(name);
+        if (parsed == null) {
             return null;
         }
+        InfiniteDimension dim = switch (parsed.dimension()) {
+            case "nether" -> InfiniteDimension.NETHER;
+            case "end" -> InfiniteDimension.END;
+            default -> InfiniteDimension.OVERWORLD;
+        };
+        return new Located(parsed.seedIndex(), dim, null);
     }
 
     private static String key(int seedIndex, InfiniteDimension dimension) {

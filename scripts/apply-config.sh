@@ -87,7 +87,8 @@ if bukkit_src.exists():
     shutil.copy(bukkit_src, dest / "bukkit.yml")
 
 hub_src = pathlib.Path(root) / "worlds" / "0"
-hub_dst = dest / "vanilla" / "0"
+# level-name=0. Paper 26.2 loads this directory, not data/vanilla/0.
+hub_dst = dest / "0"
 if hub_src.exists() and not (hub_dst / "level.dat").exists():
     shutil.copytree(hub_src, hub_dst, dirs_exist_ok=True)
     print(f"Installed blank hub world -> {hub_dst}")

@@ -443,7 +443,8 @@ public final class InfiniteCommands {
                     NamedTextColor.GREEN
             ));
             player.sendMessage(Component.text(
-                    "Worlds generate under substrate/subs/" + address.toLowerCase() + "/worlds/Home",
+                    "The seed stays in the main level save. Mods for this address go in subs/"
+                            + address.toLowerCase() + "/",
                     NamedTextColor.GRAY
             ));
         } catch (IllegalStateException ex) {
@@ -496,13 +497,16 @@ public final class InfiniteCommands {
     }
 
     private static List<String> snapshotMods(InfiniteApi api) {
-        java.io.File mods = new java.io.File(api.worlds().worldFor(0, InfiniteDimension.OVERWORLD)
-                .getWorldFolder().getParentFile(), "mods");
-        if (!mods.isDirectory()) {
-            return List.of();
+        java.io.File dir = api.worlds().worldFor(0, InfiniteDimension.OVERWORLD).getWorldFolder();
+        for (int i = 0; i < 8 && dir != null; i++) {
+            java.io.File mods = new java.io.File(dir, "mods");
+            if (mods.isDirectory()) {
+                String[] names = mods.list((folder, name) -> name.endsWith(".jar"));
+                return names == null ? List.of() : List.of(names);
+            }
+            dir = dir.getParentFile();
         }
-        String[] names = mods.list((dir, name) -> name.endsWith(".jar"));
-        return names == null ? List.of() : List.of(names);
+        return List.of();
     }
 
     private static Player player(Object executor) {

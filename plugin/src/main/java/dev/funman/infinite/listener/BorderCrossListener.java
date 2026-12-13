@@ -25,6 +25,8 @@ public final class BorderCrossListener implements Listener {
     private final StackWorlds worlds;
     private final DragonGate dragonGate;
     private final Substrate substrate;
+    /** Wall-clock cooldown. World full-time is per save, so comparing it across a seed hop skips the cooldown. */
+    private static final long CROSS_COOLDOWN_NANOS = 500_000_000L;
     private final Map<UUID, Long> coolUntil = new ConcurrentHashMap<>();
     private final Map<UUID, String> lastPopup = new ConcurrentHashMap<>();
 
@@ -66,7 +68,7 @@ public final class BorderCrossListener implements Listener {
     }
 
     private void handle(Player player, Location from, Location to, PlayerMoveEvent move, PlayerTeleportEvent teleport) {
-        long now = player.getWorld().getFullTime();
+        long now = System.nanoTime();
         Long until = coolUntil.get(player.getUniqueId());
         if (until != null && until > now) {
             return;
@@ -113,7 +115,7 @@ public final class BorderCrossListener implements Listener {
         World destWorld = worlds.worldFor(folded.coord().seedIndex(), folded.coord().dimension());
         Location dest = folded.coord().toLocation(destWorld);
         dest.setY(clampY(destWorld, dest.getY()));
-        coolUntil.put(player.getUniqueId(), now + 10);
+        coolUntil.put(player.getUniqueId(), now + CROSS_COOLDOWN_NANOS);
         if (!destWorld.equals(to.getWorld())) {
             if (move != null) {
                 move.setCancelled(true);

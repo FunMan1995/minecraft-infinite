@@ -301,6 +301,12 @@ public final class Substrate {
     }
 
     private void relocateSeed(int seed, File dest) {
+        File standalone = new File(new File(vanillaDir, Integer.toString(seed)), "level.dat");
+        if (!standalone.isFile()) {
+            plugin.getLogger().info("Seed " + seed
+                    + " stays in the main level save. Mod files for this claim are under " + dest.getParentFile());
+            return;
+        }
         try {
             WorldMover.relocate(vanillaDir, seed, dest);
         } catch (IOException ex) {

@@ -16,6 +16,11 @@ repositories {
 
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.2.build.+")
+    testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
+}
+
+tasks.test {
+    useJUnitPlatform()
 }
 
 tasks.processResources {

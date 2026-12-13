@@ -19,6 +19,7 @@ import dev.funman.infinite.listener.BorderCrossListener;
 import dev.funman.infinite.listener.VanillaPortalListener;
 import dev.funman.infinite.see.ChunkProjector;
 import dev.funman.infinite.see.NmsChunkSender;
+import dev.funman.infinite.stack.InfiniteDimension;
 import dev.funman.infinite.stack.StackWorlds;
 import dev.funman.infinite.stack.Topology;
 import dev.funman.infinite.worldgen.BlankChunkGenerator;
@@ -78,7 +79,9 @@ public final class InfinitePlugin extends JavaPlugin {
             return new BlankChunkGenerator();
         }
         var parsed = StackWorlds.parseWorldName(worldName);
-        if (parsed != null && parsed.seedIndex() == 0) {
+        // Only the hub overworld is void. Blanking 0_the_end removes the dragon and
+        // locks sideways travel, because the gate needs that dragon or a dragon egg.
+        if (parsed != null && parsed.seedIndex() == 0 && parsed.dimension() == InfiniteDimension.OVERWORLD) {
             return new BlankChunkGenerator();
         }
         return null;
