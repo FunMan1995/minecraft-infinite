@@ -1,12 +1,15 @@
 package dev.funman.infinite.game;
 
 import dev.funman.infinite.stack.StackWorlds;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.player.PlayerJoinEvent;
 
-/** First join lands on seed 0. Hardcore deaths stay spectator until Reincarnate. */
+/** First join, and anyone left in the old void, lands on solid ground. */
 public final class SpawnListener implements Listener {
     private final StackWorlds worlds;
 
@@ -16,8 +19,38 @@ public final class SpawnListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST)
     public void onJoin(PlayerJoinEvent event) {
-        if (!event.getPlayer().hasPlayedBefore()) {
-            event.getPlayer().teleport(worlds.mainSpawn());
+        Player player = event.getPlayer();
+        if (!player.hasPlayedBefore()) {
+            player.teleport(worlds.mainSpawn());
+            return;
         }
+        Location at = player.getLocation();
+        if (worlds.isHub(at)) {
+            return;
+        }
+        if (needsRescue(at)) {
+            player.teleport(worlds.safeSpawnAt(at.getWorld(), at.getBlockX(), at.getBlockZ()));
+        }
+    }
+
+    static boolean needsRescue(Location at) {
+        World world = at.getWorld();
+        if (world == null) {
+            return false;
+        }
+        int x = at.getBlockX();
+        int z = at.getBlockZ();
+        int feet = at.getBlockY();
+        boolean feetBlocked = world.getBlockAt(x, feet, z).getType().isSolid();
+        boolean headBlocked = world.getBlockAt(x, feet + 1, z).getType().isSolid();
+        boolean ground = false;
+        int bottom = Math.max(world.getMinHeight(), feet - 6);
+        for (int y = feet - 1; y >= bottom; y--) {
+            if (world.getBlockAt(x, y, z).getType().isSolid()) {
+                ground = true;
+                break;
+            }
+        }
+        return SafeStand.needsRescue(feetBlocked, headBlocked, ground);
     }
 }

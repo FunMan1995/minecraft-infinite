@@ -29,7 +29,7 @@ border-half: auto
 # auto = overworld world's seed. Integer = pin the stack origin seed.
 base-seed: auto
 
-# Hardcore hearts / mobs. Deaths still respawn at seed 0; items go to a grave.
+# Hardcore hearts / mobs. Deaths still respawn; items go to a grave.
 hardcore: true
 
 # Factions-style combat tag. /home /sethome /tpa /wild are blocked while tagged.
@@ -38,7 +38,7 @@ combat-tag-seconds: 15
 tpa-timeout-seconds: 60
 max-homes: 1
 
-# /wild from seed 0 spawn picks a random seed index in [-range, range] except 0.
+# /wild from the hub or seed 0 overworld picks a random seed index in [-range, range] except 0.
 wild-seed-range: 64
 
 # Master reincarnate wait (wall clock, ticks while offline). Locked substrate rule.
@@ -46,9 +46,9 @@ wild-seed-range: 64
 # master blocks, or visitors who transferred in from master, always use this.
 reincarnate-timeout-seconds: 86400
 
-# Seed 0 is the hub: one vanilla save at folder "0" containing Overworld,
-# Nether, and End. No PvP, full saturation, no build/edit except operators
-# (infinite.hub.edit). Other seeds are the same layout under "<index>/".
+# Seed 0 overworld is vanilla terrain (same seed as the level). The blank,
+# no-build lobby is the separate world "hub" (infinite.hub.edit). Nether and
+# End of each seed stay in that seed's dimension column.
 
 # Client-mod fetch for crossing into a sub or kit seed.
 kit-http-port: 25580

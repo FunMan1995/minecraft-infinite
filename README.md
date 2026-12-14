@@ -33,11 +33,12 @@ See-through: the playable rim streams the next seed’s chunks past the border (
 
 Hardcore is a **locked master rule**. Death is spectator; items go to a gravestone. After a **wall-clock** wait (default **24h** on master, ticks while offline) you get a spectator **Reincarnate** item (`/reincarnate`). Subs may **shorten** that wait only for deaths on **their** claimed seeds. Deaths on master blocks, or visitors who transferred in from master, keep the 24h timer — same kind of lock as sideways seed travel without a dragon/egg.
 
-Paper 26.2 keeps every seed in the main level folder (`data/0/dimensions/`). Claiming a sub or a kit records who owns the seed and where that tree's mods live. It does not move region files.
+Paper 26.2 keeps every seed in the main level folder (`data/0/dimensions/`). Seed 0's overworld, nether, and End use vanilla generation. The blank lobby is a separate world named `hub` (a light-gray pad, no building except operators, no fall damage). `/hub` goes there. `/wild` works from the hub or from the seed 0 overworld. Claiming a sub or a kit records who owns the seed and where that tree's mods live. It does not move region files.
 
 | Folder | What | Mods |
 | --- | --- | --- |
-| `data/0/` | Hub plus every seed, as dimensions of one level | none extra |
+| `data/0/` | Vanilla seed 0 (overworld, nether, End) plus every later seed | none extra |
+| `hub` | Blank lobby inside that same level | none |
 | `subs/<server-name>/` | Named subserver | `server-mods/` + `client-mods/` |
 | `kits/<player-uuid>/` | Client-only kit | `client-mods/` only |
 
@@ -71,7 +72,9 @@ cp .env.example .env          # set EULA=true
 
 `gradlew.bat :plugin:test :plugin:jar` does the same build from Command Prompt or PowerShell. Copy `MinecraftInfinite-0.1.0.jar` into the Paper server's `plugins` folder if you are not using `scripts/build.sh`. The server is **Paper 26.2** (Minecraft Java **26.2**, Java **25**). Java clients join `127.0.0.1:25565`. Bedrock clients, including the Windows Bedrock app and a phone, add a server at `127.0.0.1` port `19132` (RakNet UDP). Geyser also listens on UDP `19133` for NetherNet. There is no `.mcpack` / `.mcaddon`; Bedrock joins through Geyser.
 
-Paper creates `data/0` on first start. The `MinecraftInfinite:blank` generator in `config/bukkit.yml` keeps that overworld void, with a small pad at the spawn. Do not copy a hand-written `level.dat` into that folder.
+Paper creates `data/0` on first start and generates vanilla terrain for the seed 0 overworld. Spawn is moved onto the highest solid block before anyone can join. The blank pad is only in the `hub` world, and it is placed as real blocks on startup.
+
+If a previous start left a void overworld (region files with no stone, dirt, water, or similar), the next `scripts/start.sh` deletes those overworld region files so Paper regenerates them with the same world seed. `players/` is kept, so inventories and stats stay. A player who logged out in the air is moved onto solid ground when they rejoin. Nether and End chunks are not deleted.
 
 | Client | Address |
 | --- | --- |

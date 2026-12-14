@@ -47,6 +47,9 @@ public final class ChunkProjector extends BukkitRunnable {
     }
 
     private void project(Player player) {
+        if (worlds.isHub(player.getLocation())) {
+            return;
+        }
         World world = player.getWorld();
         StackWorlds.Located located = worlds.locate(player.getLocation());
         InfiniteDimension dim = located.dimension();

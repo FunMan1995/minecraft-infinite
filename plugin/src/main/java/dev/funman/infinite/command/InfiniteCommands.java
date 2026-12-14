@@ -47,6 +47,14 @@ public final class InfiniteCommands {
                                     ctx.getSource().getSender().sendMessage("Players only.");
                                     return 0;
                                 }
+                                if (api.worlds().isHub(player.getLocation())) {
+                                    player.sendMessage(Component.text("Minecraft Infinite hub", NamedTextColor.AQUA));
+                                    player.sendMessage(Component.text(
+                                            "Blank lobby. Seed 0 overworld is vanilla terrain. /wild to leave.",
+                                            NamedTextColor.GRAY
+                                    ));
+                                    return 1;
+                                }
                                 StackCoord at = api.locate(player.getLocation());
                                 player.sendMessage(Component.text("Minecraft Infinite", NamedTextColor.AQUA));
                                 player.sendMessage(Component.text(
@@ -136,10 +144,25 @@ public final class InfiniteCommands {
             );
 
             registrar.register(
+                    Commands.literal("hub")
+                            .executes(ctx -> {
+                                Player player = player(ctx.getSource().getExecutor());
+                                if (player == null) {
+                                    return 0;
+                                }
+                                player.teleport(api.worlds().hubSpawn(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+                                player.sendMessage(Component.text("Hub lobby.", NamedTextColor.GREEN));
+                                return 1;
+                            })
+                            .build(),
+                    "Go to the blank hub lobby"
+            );
+
+            registrar.register(
                     Commands.literal("wild")
                             .executes(ctx -> wild(plugin, api, combat, player(ctx.getSource().getExecutor())))
                             .build(),
-                    "Random seed from spawn",
+                    "Random seed from the hub or seed 0",
                     List.of("rtp")
             );
 
@@ -305,9 +328,10 @@ public final class InfiniteCommands {
         if (combat.denyIfTagged(player, "wild")) {
             return 0;
         }
+        boolean fromHub = api.worlds().isHub(player.getLocation());
         StackCoord at = api.locate(player.getLocation());
-        if (at.seedIndex() != 0 || at.dimension() != InfiniteDimension.OVERWORLD) {
-            player.sendMessage(Component.text("Use /wild at main spawn (seed 0).", NamedTextColor.RED));
+        if (!fromHub && (at.seedIndex() != 0 || at.dimension() != InfiniteDimension.OVERWORLD)) {
+            player.sendMessage(Component.text("Use /wild from the hub or seed 0 overworld.", NamedTextColor.RED));
             return 0;
         }
         int range = api.config().wildSeedRange();
@@ -319,7 +343,7 @@ public final class InfiniteCommands {
         int chosen = seed;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             World world = api.worlds().worldFor(chosen, InfiniteDimension.OVERWORLD);
-            player.teleport(world.getSpawnLocation(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+            player.teleport(api.worlds().safeSpawn(world), PlayerTeleportEvent.TeleportCause.PLUGIN);
             player.sendMessage(Component.text("Wild: seed " + chosen, NamedTextColor.GREEN));
         });
         return 1;

@@ -2,6 +2,7 @@ package dev.funman.infinite.listener;
 
 import dev.funman.infinite.game.DragonGate;
 import dev.funman.infinite.stack.StackCoord;
+import dev.funman.infinite.worldgen.HubPad;
 import dev.funman.infinite.substrate.Substrate;
 import dev.funman.infinite.stack.StackWorlds;
 import dev.funman.infinite.stack.Topology;
@@ -50,6 +51,9 @@ public final class BorderCrossListener implements Listener {
                 && from.getBlockZ() == to.getBlockZ()) {
             return;
         }
+        if (keepInHub(event.getPlayer(), to, event, null)) {
+            return;
+        }
         popup(event.getPlayer(), worlds.locate(from).seedIndex(), worlds.locate(to).seedIndex());
         handle(event.getPlayer(), from, to, event, null);
     }
@@ -63,8 +67,30 @@ public final class BorderCrossListener implements Listener {
         if (to == null || to.getWorld() == null) {
             return;
         }
+        if (keepInHub(event.getPlayer(), to, null, event)) {
+            return;
+        }
         popup(event.getPlayer(), worlds.locate(event.getFrom()).seedIndex(), worlds.locate(to).seedIndex());
         handle(event.getPlayer(), event.getFrom(), to, null, event);
+    }
+
+    /** The lobby is not part of the seed helix. Off the pad, send them back to it. */
+    private boolean keepInHub(Player player, Location to, PlayerMoveEvent move, PlayerTeleportEvent teleport) {
+        if (!worlds.isHub(to)) {
+            return false;
+        }
+        if (HubPad.standingOn(to.getBlockX(), to.getBlockY(), to.getBlockZ())) {
+            return true;
+        }
+        Location pad = worlds.hubSpawn();
+        if (move != null) {
+            move.setTo(pad);
+        }
+        if (teleport != null) {
+            teleport.setTo(pad);
+        }
+        player.setVelocity(new Vector(0, 0, 0));
+        return true;
     }
 
     private void handle(Player player, Location from, Location to, PlayerMoveEvent move, PlayerTeleportEvent teleport) {

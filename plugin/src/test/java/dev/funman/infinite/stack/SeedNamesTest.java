@@ -1,7 +1,9 @@
 package dev.funman.infinite.stack;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 
@@ -23,6 +25,14 @@ class SeedNamesTest {
         assertEquals(4, SeedNames.seedIndex("plots", "4"));
         assertEquals(0, SeedNames.seedIndex("plots", "hub"));
         assertNull(SeedNames.parse("plots"));
+    }
+
+    @Test
+    void hubIsNotSeedZeroEvenThoughItSharesTheLevelFolder() {
+        assertTrue(SeedNames.isHubWorld("hub"));
+        assertFalse(SeedNames.isHubWorld("0"));
+        assertEquals(SeedNames.NOT_A_SEED, SeedNames.seedIndex("hub", "0"));
+        assertNull(SeedNames.parse("hub"));
     }
 
     @Test

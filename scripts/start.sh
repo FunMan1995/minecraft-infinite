@@ -31,7 +31,8 @@ if [ ! -f "$DATA/paper.jar" ] || [ ! -f "$PLUGINS/Geyser-Spigot.jar" ] || [ ! -f
   echo "Missing server jars — fetching..."
   "$ROOT/scripts/fetch.sh"
 fi
-if [ ! -f "$PLUGINS/MinecraftInfinite.jar" ]; then
+plugin_jar="$PLUGINS/MinecraftInfinite.jar"
+if [ ! -f "$plugin_jar" ] || [ -n "$(find "$ROOT/plugin/src" "$ROOT/plugin/build.gradle.kts" -newer "$plugin_jar" -print -quit 2>/dev/null)" ]; then
   echo "Building Minecraft Infinite plugin..."
   "$ROOT/scripts/build.sh"
 fi

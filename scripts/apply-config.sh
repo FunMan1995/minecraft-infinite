@@ -9,6 +9,7 @@ mkdir -p "$DATA/plugins/Geyser-Spigot" "$DATA/plugins/floodgate" "$DATA/logs"
 
 python3 - "$ROOT" "$DATA" "$JAVA_PORT" "$BEDROCK_PORT" "$MAX_PLAYERS" \
   "$MOTD" "$VIEW_DISTANCE" "$SIMULATION_DISTANCE" "$ONLINE_MODE" <<'PY'
+import importlib.util
 import pathlib, re, shutil, sys, uuid
 
 root, data, java_port, bedrock_port, max_players, motd, view, sim, online = sys.argv[1:]
@@ -118,7 +119,19 @@ if incomplete_level(hub_dst):
     shutil.rmtree(hub_dst)
     print(
         "Removed incomplete seed-0 world (no world_gen_settings.dat). "
-        "Paper will create a 26.2 save; MinecraftInfinite:blank keeps the hub void."
+        "Paper will create a 26.2 save with vanilla overworld terrain."
+    )
+spec = importlib.util.spec_from_file_location(
+    "void_overworld", str(pathlib.Path(root) / "scripts" / "void_overworld.py")
+)
+void_overworld = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(void_overworld)
+if void_overworld.migrate_void_overworld(hub_dst):
+    print(
+        "Seed 0 overworld had no vanilla terrain. Removed its region files so Paper "
+        "regenerates them with the existing world seed. players/ is kept (inventories "
+        "and stats). Anyone who logged out in the air is moved onto solid ground on "
+        "join. Nether and End chunks are unchanged."
     )
 for extra in ("subs", "kits"):
     (dest / extra).mkdir(parents=True, exist_ok=True)

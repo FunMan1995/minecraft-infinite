@@ -1,5 +1,5 @@
-# Seed 0 is the server level (level-name=0). Paper 26.2 stores Overworld, Nether,
-# End, and every later seed under 0/dimensions/. It does not read world-container.
+# Seed 0 is the server level (level-name=0): vanilla Overworld, Nether, and End.
+# The blank lobby is a separate world named "hub". Paper 26.2 does not read world-container.
 settings:
   allow-end: true
   plugin-profiling: false
@@ -9,5 +9,5 @@ settings:
   minimum-api: none
 
 worlds:
-  '0':
+  hub:
     generator: MinecraftInfinite:blank
