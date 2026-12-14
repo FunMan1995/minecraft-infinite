@@ -27,7 +27,7 @@ Horizontal helix (same dimension):
 | +X or +Z rim | −X or −Z of **seed N+1** |
 | −X or −Z rim | +X or +Z of **seed N−1** |
 
-See-through: the playable rim streams the next seed’s chunks past the border (vanilla + Bedrock packets). The Overworld↔Nether face is **black** and only crosses with a nether portal.
+See-through: the playable rim streams the next seed’s chunks past the border (vanilla + Bedrock packets). The Overworld↔Nether face is **black** and only crosses with a nether portal. The log line `See-through chunk remap bound` is written when a player first stands near that rim, not at startup.
 
 **Sideways** seed travel (the ground plane — Minecraft X and Z) is locked until **that seed’s Ender Dragon is dead**, or you are holding a **dragon egg**. **Vertical** travel through the stack (Minecraft Y) stays open so a griefed End cannot trap you.
 
@@ -69,12 +69,15 @@ cp .env.example .env          # set EULA=true
 ./scripts/start.sh
 ```
 
-`gradlew.bat :plugin:test :plugin:jar` does the same build from Command Prompt or PowerShell. Copy `MinecraftInfinite-0.1.0.jar` into the Paper server's `plugins` folder if you are not using `scripts/build.sh`. The server is **Paper 26.2** (Minecraft Java **26.2**, Java **25**). Java clients join `127.0.0.1:25565`. Bedrock clients, including the Windows Bedrock app and a phone, add a server at `127.0.0.1` port `19132` (UDP). There is no `.mcpack` / `.mcaddon`; Bedrock joins through Geyser.
+`gradlew.bat :plugin:test :plugin:jar` does the same build from Command Prompt or PowerShell. Copy `MinecraftInfinite-0.1.0.jar` into the Paper server's `plugins` folder if you are not using `scripts/build.sh`. The server is **Paper 26.2** (Minecraft Java **26.2**, Java **25**). Java clients join `127.0.0.1:25565`. Bedrock clients, including the Windows Bedrock app and a phone, add a server at `127.0.0.1` port `19132` (RakNet UDP). Geyser also listens on UDP `19133` for NetherNet. There is no `.mcpack` / `.mcaddon`; Bedrock joins through Geyser.
+
+Paper creates `data/0` on first start. The `MinecraftInfinite:blank` generator in `config/bukkit.yml` keeps that overworld void, with a small pad at the spawn. Do not copy a hand-written `level.dat` into that folder.
 
 | Client | Address |
 | --- | --- |
 | Java | `IP:25565` TCP |
-| Bedrock | `IP:19132` UDP |
+| Bedrock RakNet | `IP:19132` UDP |
+| Bedrock NetherNet | `IP:19133` UDP |
 
 ## Layout
 

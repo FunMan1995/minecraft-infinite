@@ -2,7 +2,7 @@
 
 Replace `SERVER_IP` with the host running Paper. On this phone that is usually a LAN address (`ip addr` / Wi-Fi settings), not a public IP, unless you forwarded ports.
 
-Default ports come from `.env`: Java `25565` TCP, Bedrock `19132` UDP.
+Default ports come from `.env`: Java `25565` TCP, Bedrock RakNet `19132` UDP, Bedrock NetherNet `19133` UDP (one above the RakNet port). Add the server with port `19132`. Geyser accepts both the older RakNet path and current NetherNet clients.
 
 ## Java Edition
 
@@ -36,6 +36,8 @@ Floodgate global linking is on by default (`enable-global-linking: true`). Playe
 | Port | Proto | Who |
 | --- | --- | --- |
 | 25565 | TCP | Java clients |
-| 19132 | UDP | Bedrock clients / Geyser pings |
+| 19132 | UDP | Bedrock RakNet |
+| 19132 | TCP | Geyser's built-in NetherNet signaling |
+| 19133 | UDP | Bedrock NetherNet gameplay |
 
 Do not point Geyser at the same UDP port as query or a voice-chat plugin.

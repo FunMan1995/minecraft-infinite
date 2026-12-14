@@ -67,8 +67,23 @@ if not geyser_dst.exists():
     src = re.sub(r"(?m)^(  uuid: ).*", rf"\g<1>{uuid.uuid4()}", src)
     geyser_dst.write_text(src, encoding="utf-8")
 
+def set_bedrock(text, key, value):
+    """Set one indented key under bedrock:, inserting it after port if absent."""
+    pat = re.compile(rf"(?m)^(  {re.escape(key)}: ).*$")
+    if pat.search(text):
+        return pat.sub(rf"\g<1>{value}", text, count=1)
+    port_line = re.compile(r"(?m)^(  port: .*\n)")
+    if port_line.search(text):
+        return port_line.sub(rf"\1  {key}: {value}\n", text, count=1)
+    return re.sub(r"(?m)^bedrock:\n", f"bedrock:\n  {key}: {value}\n", text, count=1)
+
+# RakNet stays on BEDROCK_PORT. Geyser 2.12's default transport is NetherNet
+# only, which does not answer plain RakNet. "both" needs a second UDP port.
+webrtc_port = int(bedrock_port) + 1
 text = geyser_dst.read_text(encoding="utf-8")
 text = re.sub(r"(?m)^(  port: )\d+", rf"\g<1>{bedrock_port}", text, count=1)
+text = set_bedrock(text, "transport", "both")
+text = set_bedrock(text, "webrtc-port", str(webrtc_port))
 text = re.sub(r'(?m)^(  motd1: ).*', rf'\1"{motd}"', text, count=1)
 text = re.sub(r"(?m)^(  auth-type: ).*", r"\1floodgate", text, count=1)
 text = re.sub(r"(?m)^(  clone-remote-port: ).*", r"\1false", text, count=1)
@@ -86,14 +101,30 @@ bukkit_src = cfg / "bukkit.yml"
 if bukkit_src.exists():
     shutil.copy(bukkit_src, dest / "bukkit.yml")
 
-hub_src = pathlib.Path(root) / "worlds" / "0"
-# level-name=0. Paper 26.2 loads this directory, not data/vanilla/0.
+def incomplete_level(path: pathlib.Path) -> bool:
+    """True for the old hand-written hub: level.dat and no 26.2 world-gen file or chunks.
+
+    Paper migrates that level.dat, then hangs because world_gen_settings.dat
+    was never written. A played world has region files, so it is left alone.
+    """
+    if not (path / "level.dat").is_file():
+        return False
+    has_settings = any(path.rglob("world_gen_settings.dat"))
+    has_regions = any(path.rglob("*.mca"))
+    return not has_settings and not has_regions
+
 hub_dst = dest / "0"
-if hub_src.exists() and not (hub_dst / "level.dat").exists():
-    shutil.copytree(hub_src, hub_dst, dirs_exist_ok=True)
-    print(f"Installed blank hub world -> {hub_dst}")
+if incomplete_level(hub_dst):
+    shutil.rmtree(hub_dst)
+    print(
+        "Removed incomplete seed-0 world (no world_gen_settings.dat). "
+        "Paper will create a 26.2 save; MinecraftInfinite:blank keeps the hub void."
+    )
 for extra in ("subs", "kits"):
     (dest / extra).mkdir(parents=True, exist_ok=True)
 
-print(f"Config applied: Java TCP {java_port}, Bedrock UDP {bedrock_port}")
+print(
+    f"Config applied: Java TCP {java_port}, "
+    f"Bedrock RakNet UDP {bedrock_port}, NetherNet UDP {webrtc_port}"
+)
 PY

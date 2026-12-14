@@ -67,8 +67,12 @@ JVM_FLAGS=(
 echo "Java:    $JAVA_BIN"
 echo "Heap:    $MEM"
 echo "Java:    0.0.0.0:${JAVA_PORT}  (TCP)"
-echo "Bedrock: 0.0.0.0:${BEDROCK_PORT} (UDP)"
+echo "Bedrock: 0.0.0.0:${BEDROCK_PORT} RakNet UDP, $((BEDROCK_PORT + 1)) NetherNet UDP"
 echo "Data:    $DATA"
+
+# Geyser maps GEYSER_* environment variables onto config keys and warns when
+# one does not match. These names are only for the fetch scripts.
+unset GEYSER_VERSION FLOODGATE_VERSION VIAVERSION PAPER_VERSION PAPER_BUILD
 
 cd "$DATA"
 if [ "$BACKGROUND" -eq 1 ]; then

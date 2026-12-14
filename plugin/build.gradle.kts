@@ -17,6 +17,8 @@ repositories {
 dependencies {
     compileOnly("io.papermc.paper:paper-api:26.2.build.+")
     testImplementation("org.junit.jupiter:junit-jupiter:5.14.5")
+    // Gradle 9 does not put the launcher on the test runtime classpath by itself.
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher:1.14.5")
 }
 
 tasks.test {

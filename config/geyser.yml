@@ -15,8 +15,15 @@ bedrock:
   # The IP address that will listen for connections.
   # Generally, you should only uncomment and change this if you want to limit what IPs can connect to your server.
   address: 0.0.0.0
-  # The port that will listen for connections
+  # The port that will listen for connections.
+  # RakNet uses this port over UDP. Built-in NetherNet signaling uses it over TCP.
   port: 19132
+  # Geyser 2.12 defaults to NetherNet only, so plain RakNet UDP gets no reply.
+  # "both" keeps RakNet on "port" and NetherNet gameplay on "webrtc-port".
+  transport: both
+  # Must differ from "port" when transport is "both". scripts/apply-config.sh
+  # sets this to BEDROCK_PORT + 1 (19133 when RakNet is 19132).
+  webrtc-port: 19133
   # Some hosting services change your Java port everytime you start the server and require the same port to be used for Bedrock.
   # This option makes the Bedrock port the same as the Java port every time you start the server.
   # This option is for the plugin version only.
