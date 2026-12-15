@@ -11,10 +11,35 @@ USER_AGENT="MinecraftInfinite/0.1.0 (https://github.com/FunMan1995/minecraft-inf
 
 load_env() {
   if [ -f "$ROOT/.env" ]; then
-    set -a
-    # shellcheck disable=SC1091
-    . "$ROOT/.env"
-    set +a
+    # Assign KEY=VALUE ourselves. Bash "." splits an unquoted MOTD on spaces
+    # and tries to run the rest as a command.
+    local line key val
+    while IFS= read -r line || [ -n "$line" ]; do
+      case "$line" in
+        ''|\#*|[[:space:]]\#*) continue ;;
+      esac
+      case "$line" in
+        *=*) ;;
+        *) continue ;;
+      esac
+      key="${line%%=*}"
+      val="${line#*=}"
+      key="${key#"${key%%[![:space:]]*}"}"
+      key="${key%"${key##*[![:space:]]}"}"
+      case "$key" in
+        [A-Za-z_][A-Za-z0-9_]*) ;;
+        *) continue ;;
+      esac
+      if [ "${val#\"}" != "$val" ] && [ "${val%\"}" != "$val" ]; then
+        val="${val#\"}"
+        val="${val%\"}"
+      elif [ "${val#\'}" != "$val" ] && [ "${val%\'}" != "$val" ]; then
+        val="${val#\'}"
+        val="${val%\'}"
+      fi
+      printf -v "$key" '%s' "$val"
+      export "$key"
+    done < "$ROOT/.env"
   fi
   EULA="${EULA:-false}"
   MEMORY="${MEMORY:-auto}"

@@ -36,16 +36,34 @@ public final class FunctionalSize {
         if (netherScale < 1) {
             throw new IllegalArgumentException("netherScale");
         }
+        // H is a multiple of netherScale (integer nether rim) and of 8, so 2H is a whole number of chunks.
+        int step = lcm(netherScale, 8);
+        int minimum = netherScale * 16;
         int raw = maxAbs - Math.max(0, overhangBlocks);
-        if (raw < netherScale * 16) {
-            raw = netherScale * 16;
+        if (raw < minimum) {
+            raw = minimum;
         }
-        int aligned = raw - (raw % netherScale);
-        // 2H % 16 == 0 for chunk-aligned see-through (true if H % 8 == 0; netherScale is 8).
-        if ((2 * aligned) % 16 != 0) {
-            aligned -= netherScale;
+        int aligned = raw - Math.floorMod(raw, step);
+        if (aligned < minimum) {
+            int remainder = Math.floorMod(minimum, step);
+            aligned = remainder == 0 ? minimum : minimum + (step - remainder);
         }
-        return Math.max(aligned, netherScale * 16);
+        return aligned;
+    }
+
+    private static int lcm(int a, int b) {
+        return a / gcd(a, b) * b;
+    }
+
+    private static int gcd(int a, int b) {
+        a = Math.abs(a);
+        b = Math.abs(b);
+        while (b != 0) {
+            int t = a % b;
+            a = b;
+            b = t;
+        }
+        return a;
     }
 
     public static int netherHalf(int overworldHalf, int netherScale) {

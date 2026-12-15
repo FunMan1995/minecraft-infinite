@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.funman.infinite.InfiniteApi;
 import dev.funman.infinite.game.CombatTag;
+import dev.funman.infinite.game.DragonGate;
 import dev.funman.infinite.game.HomeStore;
 import dev.funman.infinite.game.Reincarnation;
 import dev.funman.infinite.game.TpaService;
@@ -35,7 +36,8 @@ public final class InfiniteCommands {
             TpaService tpa,
             Substrate substrate,
             Reincarnation reincarnation,
-            KitLoadout kits
+            KitLoadout kits,
+            DragonGate dragonGate
     ) {
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             var registrar = event.registrar();
@@ -46,6 +48,14 @@ public final class InfiniteCommands {
                                 if (player == null) {
                                     ctx.getSource().getSender().sendMessage("Players only.");
                                     return 0;
+                                }
+                                if (api.worlds().isHub(player.getLocation())) {
+                                    player.sendMessage(Component.text("Minecraft Infinite hub", NamedTextColor.AQUA));
+                                    player.sendMessage(Component.text(
+                                            "Blank lobby. Seed 0 overworld is vanilla terrain. /wild to leave.",
+                                            NamedTextColor.GRAY
+                                    ));
+                                    return 1;
                                 }
                                 StackCoord at = api.locate(player.getLocation());
                                 player.sendMessage(Component.text("Minecraft Infinite", NamedTextColor.AQUA));
@@ -59,6 +69,12 @@ public final class InfiniteCommands {
                                 ));
                                 return 1;
                             })
+                            .then(Commands.literal("rim")
+                                    .requires(src -> src.getSender().isOp())
+                                    .executes(ctx -> rim(api, player(ctx.getSource().getExecutor()), dragonGate)))
+                            .then(Commands.literal("bypass")
+                                    .requires(src -> src.getSender().isOp())
+                                    .executes(ctx -> bypass(player(ctx.getSource().getExecutor()), dragonGate)))
                             .build(),
                     "Show current stack position"
             );
@@ -136,10 +152,25 @@ public final class InfiniteCommands {
             );
 
             registrar.register(
+                    Commands.literal("hub")
+                            .executes(ctx -> {
+                                Player player = player(ctx.getSource().getExecutor());
+                                if (player == null) {
+                                    return 0;
+                                }
+                                player.teleport(api.worlds().hubSpawn(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+                                player.sendMessage(Component.text("Hub lobby.", NamedTextColor.GREEN));
+                                return 1;
+                            })
+                            .build(),
+                    "Go to the blank hub lobby"
+            );
+
+            registrar.register(
                     Commands.literal("wild")
                             .executes(ctx -> wild(plugin, api, combat, player(ctx.getSource().getExecutor())))
                             .build(),
-                    "Random seed from spawn",
+                    "Random seed from the hub or seed 0",
                     List.of("rtp")
             );
 
@@ -298,6 +329,44 @@ public final class InfiniteCommands {
         return 1;
     }
 
+    private static int rim(InfiniteApi api, Player player, DragonGate dragonGate) {
+        if (player == null) {
+            return 0;
+        }
+        if (api.worlds().isHub(player.getLocation())) {
+            player.sendMessage(Component.text("Leave the hub first. The rim is on a seed.", NamedTextColor.RED));
+            return 0;
+        }
+        StackCoord at = api.locate(player.getLocation());
+        int half = api.borderHalf(at.dimension());
+        int x = half - 4;
+        World world = player.getWorld();
+        Location dest = api.worlds().safeSpawnAt(world, x, 0);
+        dest.setYaw(-90f);
+        dest.setPitch(0f);
+        player.teleport(dest, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        player.sendMessage(Component.text(
+                "At the +X rim of seed " + at.seedIndex() + " (" + at.dimension()
+                        + ", half " + half + "). Walk east to cross. Dragon lock bypass is "
+                        + (dragonGate.testBypass() ? "on." : "off. /infinite bypass toggles it."),
+                NamedTextColor.YELLOW
+        ));
+        return 1;
+    }
+
+    private static int bypass(Player player, DragonGate dragonGate) {
+        if (player == null) {
+            return 0;
+        }
+        boolean on = dragonGate.toggleTestBypass();
+        player.sendMessage(Component.text(
+                on ? "Dragon lock bypass is on. Sideways rims are open for testing."
+                        : "Dragon lock bypass is off.",
+                on ? NamedTextColor.GREEN : NamedTextColor.YELLOW
+        ));
+        return 1;
+    }
+
     private static int wild(JavaPlugin plugin, InfiniteApi api, CombatTag combat, Player player) {
         if (player == null) {
             return 0;
@@ -305,9 +374,10 @@ public final class InfiniteCommands {
         if (combat.denyIfTagged(player, "wild")) {
             return 0;
         }
+        boolean fromHub = api.worlds().isHub(player.getLocation());
         StackCoord at = api.locate(player.getLocation());
-        if (at.seedIndex() != 0 || at.dimension() != InfiniteDimension.OVERWORLD) {
-            player.sendMessage(Component.text("Use /wild at main spawn (seed 0).", NamedTextColor.RED));
+        if (!fromHub && (at.seedIndex() != 0 || at.dimension() != InfiniteDimension.OVERWORLD)) {
+            player.sendMessage(Component.text("Use /wild from the hub or seed 0 overworld.", NamedTextColor.RED));
             return 0;
         }
         int range = api.config().wildSeedRange();
@@ -319,7 +389,7 @@ public final class InfiniteCommands {
         int chosen = seed;
         plugin.getServer().getScheduler().runTask(plugin, () -> {
             World world = api.worlds().worldFor(chosen, InfiniteDimension.OVERWORLD);
-            player.teleport(world.getSpawnLocation(), PlayerTeleportEvent.TeleportCause.PLUGIN);
+            player.teleport(api.worlds().safeSpawn(world), PlayerTeleportEvent.TeleportCause.PLUGIN);
             player.sendMessage(Component.text("Wild: seed " + chosen, NamedTextColor.GREEN));
         });
         return 1;
@@ -443,7 +513,8 @@ public final class InfiniteCommands {
                     NamedTextColor.GREEN
             ));
             player.sendMessage(Component.text(
-                    "Worlds generate under substrate/subs/" + address.toLowerCase() + "/worlds/Home",
+                    "The seed stays in the main level save. Mods for this address go in subs/"
+                            + address.toLowerCase() + "/",
                     NamedTextColor.GRAY
             ));
         } catch (IllegalStateException ex) {
@@ -496,13 +567,16 @@ public final class InfiniteCommands {
     }
 
     private static List<String> snapshotMods(InfiniteApi api) {
-        java.io.File mods = new java.io.File(api.worlds().worldFor(0, InfiniteDimension.OVERWORLD)
-                .getWorldFolder().getParentFile(), "mods");
-        if (!mods.isDirectory()) {
-            return List.of();
+        java.io.File dir = api.worlds().worldFor(0, InfiniteDimension.OVERWORLD).getWorldFolder();
+        for (int i = 0; i < 8 && dir != null; i++) {
+            java.io.File mods = new java.io.File(dir, "mods");
+            if (mods.isDirectory()) {
+                String[] names = mods.list((folder, name) -> name.endsWith(".jar"));
+                return names == null ? List.of() : List.of(names);
+            }
+            dir = dir.getParentFile();
         }
-        String[] names = mods.list((dir, name) -> name.endsWith(".jar"));
-        return names == null ? List.of() : List.of(names);
+        return List.of();
     }
 
     private static Player player(Object executor) {

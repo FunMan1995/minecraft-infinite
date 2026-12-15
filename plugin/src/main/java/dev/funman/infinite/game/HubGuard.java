@@ -20,6 +20,7 @@ import org.bukkit.event.block.BlockPlaceEvent;
 import org.bukkit.event.block.BlockSpreadEvent;
 import org.bukkit.event.entity.EntityChangeBlockEvent;
 import org.bukkit.event.entity.EntityDamageByEntityEvent;
+import org.bukkit.event.entity.EntityDamageEvent;
 import org.bukkit.event.entity.EntityExplodeEvent;
 import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.hanging.HangingBreakByEntityEvent;
@@ -40,10 +41,12 @@ public final class HubGuard implements Listener {
 
     private final StackWorlds worlds;
     private final Substrate substrate;
+    private final GraveService graves;
 
-    public HubGuard(StackWorlds worlds, Substrate substrate) {
+    public HubGuard(StackWorlds worlds, Substrate substrate, GraveService graves) {
         this.worlds = worlds;
         this.substrate = substrate;
+        this.graves = graves;
     }
 
     public void start(JavaPlugin plugin) {
@@ -68,16 +71,16 @@ public final class HubGuard implements Listener {
         if (canEdit(player)) {
             return false;
         }
-        player.sendMessage(Component.text("Seed 0 is the hub. Only operators can edit here.", NamedTextColor.RED));
+        player.sendMessage(Component.text("The hub lobby is protected. Only operators can edit here.", NamedTextColor.RED));
         return true;
     }
 
-    /** Hub is master-op only. A sub's Home seed is editable by that sub's operator. */
+    /** Hub lobby is master-op only. A sub's Home seed is editable by that sub's operator. */
     private boolean protect(org.bukkit.Location location, Player player) {
-        int seed = worlds.locate(location).seedIndex();
-        if (seed == 0) {
+        if (worlds.isHub(location)) {
             return deny(player);
         }
+        int seed = worlds.locate(location).seedIndex();
         if (!substrate.isSubHome(seed)) {
             return false;
         }
@@ -89,12 +92,31 @@ public final class HubGuard implements Listener {
     }
 
     private boolean sanctuary(org.bukkit.Location location) {
+        if (worlds.isHub(location)) {
+            return true;
+        }
         int seed = worlds.locate(location).seedIndex();
-        return seed == 0 || substrate.isSubHome(seed);
+        return substrate.isSubHome(seed);
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onHubFall(EntityDamageEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !worlds.isHub(player.getLocation())) {
+            return;
+        }
+        EntityDamageEvent.DamageCause cause = event.getCause();
+        if (cause != EntityDamageEvent.DamageCause.FALL && cause != EntityDamageEvent.DamageCause.VOID) {
+            return;
+        }
+        event.setCancelled(true);
+        player.teleport(worlds.hubSpawn());
     }
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
+        if (graves.isGraveBlock(event.getBlock())) {
+            return;
+        }
         if (protect(event.getBlock().getLocation(), event.getPlayer())) {
             event.setCancelled(true);
         }
@@ -126,6 +148,9 @@ public final class HubGuard implements Listener {
         if (event.getClickedBlock() == null) {
             return;
         }
+        if (graves.isGraveBlock(event.getClickedBlock())) {
+            return;
+        }
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK
                 && event.getClickedBlock().getState() instanceof Container) {
             return;
@@ -137,6 +162,9 @@ public final class HubGuard implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityInteract(PlayerInteractEntityEvent event) {
+        if (graves.isGraveStand(event.getRightClicked())) {
+            return;
+        }
         if (protect(event.getRightClicked().getLocation(), event.getPlayer())) {
             event.setCancelled(true);
         }

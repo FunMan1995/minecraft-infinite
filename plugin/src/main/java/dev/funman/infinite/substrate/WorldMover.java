@@ -9,8 +9,9 @@ import org.bukkit.Bukkit;
 import org.bukkit.World;
 
 /**
- * A seed's files live in vanilla/, subs/&lt;name&gt;/worlds/, or kits/&lt;uuid&gt;/worlds/.
- * Paper still loads through vanilla/ via a symlink so the seed exists where it belongs.
+ * Moves a standalone {@code vanilla/&lt;seed&gt;/level.dat} world into a sub or kit tree
+ * and links it back. Paper 26.2 does not store seeds that way, so this is a no-op
+ * unless that file is actually present.
  */
 public final class WorldMover {
     private WorldMover() {}
@@ -18,6 +19,12 @@ public final class WorldMover {
     public static void relocate(File vanillaDir, int seed, File destWorldDir) throws IOException {
         String name = Integer.toString(seed);
         File vanillaWorld = new File(vanillaDir, name);
+        // Paper 26.2 stores every seed inside the main level directory, not as
+        // vanilla/<seed>/level.dat. Unloading here would drop a live dimension
+        // and the following symlink would not point at its region files.
+        if (!new File(vanillaWorld, "level.dat").isFile()) {
+            return;
+        }
         World loaded = Bukkit.getWorld(name);
         if (loaded != null) {
             loaded.save();

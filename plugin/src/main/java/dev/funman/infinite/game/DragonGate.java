@@ -32,15 +32,31 @@ public final class DragonGate implements Listener {
     private final StackWorlds worlds;
     private final File file;
     private final Set<Integer> defeated = new HashSet<>();
+    private boolean testBypass;
 
     public DragonGate(JavaPlugin plugin, StackWorlds worlds) {
         this.plugin = plugin;
         this.worlds = worlds;
         this.file = new File(plugin.getDataFolder(), "dragons.yml");
+        this.testBypass = plugin.getConfig().getBoolean("edge-test-bypass", false);
         load();
     }
 
+    public boolean testBypass() {
+        return testBypass;
+    }
+
+    public boolean toggleTestBypass() {
+        testBypass = !testBypass;
+        plugin.getConfig().set("edge-test-bypass", testBypass);
+        plugin.saveConfig();
+        return testBypass;
+    }
+
     public boolean canCrossSideways(Player player, int fromSeed) {
+        if (testBypass) {
+            return true;
+        }
         if (defeated.contains(fromSeed) || battleKilled(fromSeed)) {
             return true;
         }

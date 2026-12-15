@@ -17,6 +17,9 @@ target/
 __pycache__/
 .DS_Store
 
+# Geyser NetherNet / WebRTC working files
+nethernet/
+
 # Runtime server tree (worlds, jars, logs, generated plugin files)
 /data/
 *.jar

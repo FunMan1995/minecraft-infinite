@@ -1,7 +1,10 @@
 package dev.funman.infinite.listener;
 
 import dev.funman.infinite.game.DragonGate;
+import dev.funman.infinite.see.BedrockRim;
+import dev.funman.infinite.see.RimMotion;
 import dev.funman.infinite.stack.StackCoord;
+import dev.funman.infinite.worldgen.HubPad;
 import dev.funman.infinite.substrate.Substrate;
 import dev.funman.infinite.stack.StackWorlds;
 import dev.funman.infinite.stack.Topology;
@@ -25,6 +28,8 @@ public final class BorderCrossListener implements Listener {
     private final StackWorlds worlds;
     private final DragonGate dragonGate;
     private final Substrate substrate;
+    /** Wall-clock cooldown. World full-time is per save, so comparing it across a seed hop skips the cooldown. */
+    private static final long CROSS_COOLDOWN_NANOS = 500_000_000L;
     private final Map<UUID, Long> coolUntil = new ConcurrentHashMap<>();
     private final Map<UUID, String> lastPopup = new ConcurrentHashMap<>();
 
@@ -48,6 +53,9 @@ public final class BorderCrossListener implements Listener {
                 && from.getBlockZ() == to.getBlockZ()) {
             return;
         }
+        if (keepInHub(event.getPlayer(), to, event, null)) {
+            return;
+        }
         popup(event.getPlayer(), worlds.locate(from).seedIndex(), worlds.locate(to).seedIndex());
         handle(event.getPlayer(), from, to, event, null);
     }
@@ -61,12 +69,34 @@ public final class BorderCrossListener implements Listener {
         if (to == null || to.getWorld() == null) {
             return;
         }
+        if (keepInHub(event.getPlayer(), to, null, event)) {
+            return;
+        }
         popup(event.getPlayer(), worlds.locate(event.getFrom()).seedIndex(), worlds.locate(to).seedIndex());
         handle(event.getPlayer(), event.getFrom(), to, null, event);
     }
 
+    /** The lobby is not part of the seed helix. Off the pad, send them back to it. */
+    private boolean keepInHub(Player player, Location to, PlayerMoveEvent move, PlayerTeleportEvent teleport) {
+        if (!worlds.isHub(to)) {
+            return false;
+        }
+        if (HubPad.standingOn(to.getBlockX(), to.getBlockY(), to.getBlockZ())) {
+            return true;
+        }
+        Location pad = worlds.hubSpawn();
+        if (move != null) {
+            move.setTo(pad);
+        }
+        if (teleport != null) {
+            teleport.setTo(pad);
+        }
+        player.setVelocity(new Vector(0, 0, 0));
+        return true;
+    }
+
     private void handle(Player player, Location from, Location to, PlayerMoveEvent move, PlayerTeleportEvent teleport) {
-        long now = player.getWorld().getFullTime();
+        long now = System.nanoTime();
         Long until = coolUntil.get(player.getUniqueId());
         if (until != null && until > now) {
             return;
@@ -113,7 +143,17 @@ public final class BorderCrossListener implements Listener {
         World destWorld = worlds.worldFor(folded.coord().seedIndex(), folded.coord().dimension());
         Location dest = folded.coord().toLocation(destWorld);
         dest.setY(clampY(destWorld, dest.getY()));
-        coolUntil.put(player.getUniqueId(), now + 10);
+        dest.setYaw(to.getYaw());
+        dest.setPitch(to.getPitch());
+        RimMotion motion = new RimMotion(
+                player.getVelocity().getX(),
+                player.getVelocity().getY(),
+                player.getVelocity().getZ(),
+                to.getYaw(),
+                to.getPitch()
+        ).afterCross();
+        coolUntil.put(player.getUniqueId(), now + CROSS_COOLDOWN_NANOS);
+        preload(destWorld, dest);
         if (!destWorld.equals(to.getWorld())) {
             if (move != null) {
                 move.setCancelled(true);
@@ -121,7 +161,15 @@ public final class BorderCrossListener implements Listener {
             if (teleport != null) {
                 teleport.setCancelled(true);
             }
+            BedrockRim.fadeOnCross(player, plugin.getLogger());
             player.teleport(dest, PlayerTeleportEvent.TeleportCause.PLUGIN);
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (!player.isOnline()) {
+                    return;
+                }
+                player.setVelocity(new Vector(motion.vx(), motion.vy(), motion.vz()));
+                player.setFallDistance(0f);
+            });
             return;
         }
         if (move != null) {
@@ -156,6 +204,21 @@ public final class BorderCrossListener implements Listener {
         if (place.place() != Substrate.Place.VANILLA) {
             player.sendTitle(place.id(), "Grabbing client-mods for this area", 10, 40, 10);
         }
+    }
+
+    private void preload(World world, Location dest) {
+        int cx = dest.getBlockX() >> 4;
+        int cz = dest.getBlockZ() >> 4;
+        for (int dx = -1; dx <= 1; dx++) {
+            for (int dz = -1; dz <= 1; dz++) {
+                world.addPluginChunkTicket(cx + dx, cz + dz, plugin);
+                int x = cx + dx;
+                int z = cz + dz;
+                plugin.getServer().getScheduler().runTaskLater(plugin,
+                        () -> world.removePluginChunkTicket(x, z, plugin), 20L * 20);
+            }
+        }
+        world.getChunkAt(cx, cz);
     }
 
     private static double clampY(World world, double y) {

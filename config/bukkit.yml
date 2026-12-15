@@ -1,12 +1,13 @@
-# Seed 0 is one vanilla save: Overworld, Nether, and End in folder "0/".
-# Paper 26.x stores them as 0/dimensions/minecraft/{overworld,the_nether,the_end}.
+# Seed 0 is the server level (level-name=0): vanilla Overworld, Nether, and End.
+# The blank lobby is a separate world named "hub". Paper 26.2 does not read world-container.
 settings:
   allow-end: true
   plugin-profiling: false
   shutdown-message: Server closed
-  minimum-api: '26.2'
-  world-container: vanilla
+  # Oldest plugin API Paper will load. "26.2" would refuse Geyser, Floodgate,
+  # and ViaVersion when they still declare an older api-version. "none" is Paper's default.
+  minimum-api: none
 
 worlds:
-  '0':
+  hub:
     generator: MinecraftInfinite:blank

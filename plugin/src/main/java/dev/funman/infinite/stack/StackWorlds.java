@@ -1,7 +1,9 @@
 package dev.funman.infinite.stack;
 
 import dev.funman.infinite.config.InfiniteConfig;
+import dev.funman.infinite.game.SpawnSearch;
 import dev.funman.infinite.worldgen.BlankChunkGenerator;
+import dev.funman.infinite.worldgen.HubPad;
 import java.io.File;
 import java.util.Locale;
 import java.util.Map;
@@ -9,6 +11,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.bukkit.Bukkit;
 import org.bukkit.Difficulty;
 import org.bukkit.Location;
+import org.bukkit.Material;
 import org.bukkit.World;
 import org.bukkit.WorldBorder;
 import org.bukkit.WorldCreator;
@@ -47,9 +50,119 @@ public final class StackWorlds {
                 applyBorder(extra, dim, 0);
             }
         }
+        anchorOverworldSpawn();
+        prepareHub();
         plugin.getLogger().info(() -> "Seed pack 0 folder=" + packRoot(defaultOverworld)
                 + " seed=" + baseSeed
-                + " worlds=" + Bukkit.getWorlds().stream().map(w -> w.getName() + "/" + w.getEnvironment()).toList());
+                + " (vanilla overworld) worlds="
+                + Bukkit.getWorlds().stream().map(w -> w.getName() + "/" + w.getEnvironment()).toList());
+    }
+
+    /** Highest solid block at the overworld spawn, saved before anyone can join. */
+    public Location anchorOverworldSpawn() {
+        return safeSpawn(worldFor(0, InfiniteDimension.OVERWORLD));
+    }
+
+    public Location safeSpawn(World world) {
+        Location current = world.getSpawnLocation();
+        Location safe = solidColumn(world, current.getBlockX(), current.getBlockZ());
+        if (safe == null) {
+            safe = new Location(world, current.getX(), Math.max(world.getMinHeight() + 2, current.getY()), current.getZ());
+        }
+        safe.setYaw(current.getYaw());
+        safe.setPitch(current.getPitch());
+        world.setSpawnLocation(safe);
+        return safe;
+    }
+
+    public Location safeSpawnAt(World world, int blockX, int blockZ) {
+        Location safe = solidColumn(world, blockX, blockZ);
+        return safe != null ? safe : safeSpawn(world);
+    }
+
+    /** Highest solid block at x,z, or nearby if that column is empty. */
+    private Location solidColumn(World world, int x, int z) {
+        for (int radius = 0; radius <= SpawnSearch.RADIUS; radius++) {
+            for (int dx = -radius; dx <= radius; dx++) {
+                for (int dz = -radius; dz <= radius; dz++) {
+                    if (radius != 0 && Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
+                        continue;
+                    }
+                    int cx = x + dx;
+                    int cz = z + dz;
+                    world.getChunkAt(cx >> 4, cz >> 4);
+                    int y = world.getHighestBlockYAt(cx, cz);
+                    Material top = world.getBlockAt(cx, y, cz).getType();
+                    int water = 0;
+                    boolean floor = false;
+                    if (top == Material.WATER || top == Material.BUBBLE_COLUMN) {
+                        for (int yy = y; yy > world.getMinHeight() && water < 12; yy--) {
+                            Material at = world.getBlockAt(cx, yy, cz).getType();
+                            if (at != Material.WATER && at != Material.BUBBLE_COLUMN) {
+                                floor = at.isSolid();
+                                break;
+                            }
+                            water++;
+                        }
+                    }
+                    if (!SpawnSearch.standable(top.isSolid(), water, floor)) {
+                        continue;
+                    }
+                    int stand = water > 0 ? y - water + 1 : y + 1;
+                    return new Location(world, cx + 0.5, stand, cz + 0.5);
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Blank lobby, separate from seed 0. The pad is real blocks, not only a generator promise. */
+    public void prepareHub() {
+        World hub = Bukkit.getWorld(SeedNames.HUB_WORLD);
+        if (hub == null) {
+            WorldCreator creator = new WorldCreator(SeedNames.HUB_WORLD);
+            creator.environment(World.Environment.NORMAL);
+            creator.type(WorldType.FLAT);
+            creator.generateStructures(false);
+            creator.generator(new BlankChunkGenerator());
+            hub = creator.createWorld();
+        }
+        if (hub == null) {
+            plugin.getLogger().warning("Hub world did not load; seed 0 overworld spawn is still solid ground.");
+            return;
+        }
+        hub.getChunkAt(0, 0);
+        for (int x = HubPad.MIN; x <= HubPad.MAX; x++) {
+            for (int z = HubPad.MIN; z <= HubPad.MAX; z++) {
+                Material type = (x == HubPad.CENTER && z == HubPad.CENTER)
+                        ? Material.BEDROCK
+                        : Material.LIGHT_GRAY_CONCRETE;
+                hub.getBlockAt(x, HubPad.Y, z).setType(type, false);
+            }
+        }
+        Location spawn = new Location(hub, HubPad.spawnX(), HubPad.spawnY(), HubPad.spawnZ());
+        hub.setSpawnLocation(spawn);
+        WorldBorder border = hub.getWorldBorder();
+        border.setCenter(HubPad.spawnX(), HubPad.spawnZ());
+        border.setSize(59_999_968);
+        border.setDamageAmount(0);
+        border.setWarningDistance(0);
+        border.setWarningTime(0);
+        hub.setPVP(false);
+        hub.setDifficulty(Difficulty.PEACEFUL);
+        hub.setHardcore(false);
+    }
+
+    public Location hubSpawn() {
+        World hub = Bukkit.getWorld(SeedNames.HUB_WORLD);
+        if (hub == null) {
+            prepareHub();
+            hub = Bukkit.getWorld(SeedNames.HUB_WORLD);
+        }
+        if (hub == null) {
+            return anchorOverworldSpawn();
+        }
+        return new Location(hub, HubPad.spawnX(), HubPad.spawnY(), HubPad.spawnZ());
     }
 
     public long baseSeed() {
@@ -92,21 +205,28 @@ public final class StackWorlds {
     }
 
     public boolean isHub(Location location) {
-        return locate(location).seedIndex() == 0;
+        World world = location.getWorld();
+        return world != null && SeedNames.isHubWorld(world.getName());
     }
 
+    /** Safe surface of the vanilla seed-0 overworld. */
     public Location mainSpawn() {
-        World overworld = worldFor(0, InfiniteDimension.OVERWORLD);
-        Location spawn = overworld.getSpawnLocation();
-        if (spawn.getY() < overworld.getMinHeight() + 2) {
-            spawn = new Location(overworld, 8.5, 65, 8.5);
-        }
-        return spawn;
+        return safeSpawn(worldFor(0, InfiniteDimension.OVERWORLD));
     }
 
-    /** Bukkit still names dimensions; the save on disk is the numbered pack folder. */
+    /**
+     * Bukkit name for one dimension of a seed. Paper 26.2 stores the region files
+     * inside the main level; the name is what distinguishes seeds.
+     * Seed 0 uses {@code 0}, {@code 0_nether}, and {@code 0_the_end} so they match
+     * the level Paper loads from {@code level-name}.
+     */
     public String worldName(int seedIndex, InfiniteDimension dimension) {
-        return packName(seedIndex);
+        String dim = switch (dimension) {
+            case NETHER -> "nether";
+            case END -> "end";
+            case OVERWORLD -> "overworld";
+        };
+        return SeedNames.worldName(seedIndex, dim);
     }
 
     private World loadDimension(int seedIndex, InfiniteDimension dimension) {
@@ -116,9 +236,28 @@ public final class StackWorlds {
             applyBorder(loaded, dimension, seedIndex);
             return loaded;
         }
-        throw new IllegalStateException("Dimension " + dimension + " missing from seed pack " + seedIndex
-                + " (expected " + packName(seedIndex) + "/dimensions/minecraft/"
-                + dimension.worldSuffix() + " in the same save as the Overworld)");
+        if (dimension == InfiniteDimension.OVERWORLD) {
+            throw new IllegalStateException("Overworld missing from seed " + seedIndex);
+        }
+        return openDimension(seedIndex, dimension);
+    }
+
+    /** Nether or End that Paper did not already load with the main level. */
+    private World openDimension(int seedIndex, InfiniteDimension dimension) {
+        String name = worldName(seedIndex, dimension);
+        plugin.getLogger().info("Opening " + name + " (" + dimension + ", seed " + seedFor(seedIndex) + ")");
+        WorldCreator creator = new WorldCreator(name);
+        creator.seed(seedFor(seedIndex));
+        creator.environment(dimension.environment());
+        creator.type(WorldType.NORMAL);
+        creator.generateStructures(true);
+        World created = creator.createWorld();
+        if (created == null) {
+            throw new IllegalStateException("Failed to open " + name);
+        }
+        remember(seedIndex, dimension, created);
+        applyBorder(created, dimension, seedIndex);
+        return created;
     }
 
     private void ensurePack(int seedIndex) {
@@ -130,14 +269,8 @@ public final class StackWorlds {
         WorldCreator creator = new WorldCreator(pack);
         creator.seed(seedFor(seedIndex));
         creator.environment(World.Environment.NORMAL);
-        if (seedIndex == 0) {
-            creator.type(WorldType.FLAT);
-            creator.generateStructures(false);
-            creator.generator(new BlankChunkGenerator());
-        } else {
-            creator.type(WorldType.NORMAL);
-            creator.generateStructures(true);
-        }
+        creator.type(WorldType.NORMAL);
+        creator.generateStructures(true);
         World created = creator.createWorld();
         if (created == null) {
             throw new IllegalStateException("Failed to create seed pack " + pack);
@@ -161,18 +294,8 @@ public final class StackWorlds {
 
     private int seedIndexOf(World world) {
         File root = packRoot(world);
-        if (root != null) {
-            try {
-                return Integer.parseInt(root.getName());
-            } catch (NumberFormatException ignored) {
-                // fall through
-            }
-        }
-        Located parsed = parseWorldName(world.getName());
-        if (parsed != null) {
-            return parsed.seedIndex();
-        }
-        return 0;
+        String folder = root == null ? null : root.getName();
+        return SeedNames.seedIndex(world.getName(), folder);
     }
 
     static File packRoot(World world) {
@@ -192,41 +315,37 @@ public final class StackWorlds {
     }
 
     public void applyBorder(World world, InfiniteDimension dimension, int seedIndex) {
-        int half = config.halfFor(dimension);
-        int diameter = 2 * (half + config.overhangBlocks());
+        if (seedIndex == SeedNames.NOT_A_SEED || SeedNames.isHubWorld(world.getName())) {
+            return;
+        }
         WorldBorder border = world.getWorldBorder();
+        // The playable rim is the plugin fold at half(), not this border.
+        // A vanilla border here pushes and damages before the dragon message.
         border.setCenter(0.5, 0.5);
-        border.setSize(diameter);
+        border.setSize(59_999_968);
         border.setDamageAmount(0.0);
-        border.setDamageBuffer(config.overhangBlocks());
+        border.setDamageBuffer(0);
         border.setWarningDistance(0);
-        if (seedIndex == 0) {
-            world.setPVP(false);
-            world.setDifficulty(Difficulty.PEACEFUL);
-            world.setHardcore(false);
-        } else if (config.hardcore()) {
+        border.setWarningTime(0);
+        if (config.hardcore()) {
             world.setHardcore(true);
             world.setDifficulty(Difficulty.HARD);
             world.setPVP(true);
         }
     }
 
-    /** `0`, leftover `0_nether` API names, etc. */
+    /** `0`, `0_nether`, `0_the_end`, and the same shape for every other seed. */
     public static Located parseWorldName(String name) {
-        InfiniteDimension dim = InfiniteDimension.OVERWORLD;
-        String indexPart = name;
-        if (name.endsWith("_the_end")) {
-            dim = InfiniteDimension.END;
-            indexPart = name.substring(0, name.length() - "_the_end".length());
-        } else if (name.endsWith("_nether")) {
-            dim = InfiniteDimension.NETHER;
-            indexPart = name.substring(0, name.length() - "_nether".length());
-        }
-        try {
-            return new Located(Integer.parseInt(indexPart), dim, null);
-        } catch (NumberFormatException ignored) {
+        SeedNames.Parsed parsed = SeedNames.parse(name);
+        if (parsed == null) {
             return null;
         }
+        InfiniteDimension dim = switch (parsed.dimension()) {
+            case "nether" -> InfiniteDimension.NETHER;
+            case "end" -> InfiniteDimension.END;
+            default -> InfiniteDimension.OVERWORLD;
+        };
+        return new Located(parsed.seedIndex(), dim, null);
     }
 
     private static String key(int seedIndex, InfiniteDimension dimension) {

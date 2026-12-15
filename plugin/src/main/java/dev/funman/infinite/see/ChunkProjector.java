@@ -1,5 +1,6 @@
 package dev.funman.infinite.see;
 
+import dev.funman.infinite.see.BedrockRim;
 import dev.funman.infinite.stack.InfiniteDimension;
 import dev.funman.infinite.stack.StackWorlds;
 import dev.funman.infinite.stack.Topology;
@@ -47,6 +48,9 @@ public final class ChunkProjector extends BukkitRunnable {
     }
 
     private void project(Player player) {
+        if (worlds.isHub(player.getLocation())) {
+            return;
+        }
         World world = player.getWorld();
         StackWorlds.Located located = worlds.locate(player.getLocation());
         InfiniteDimension dim = located.dimension();
@@ -55,21 +59,26 @@ public final class ChunkProjector extends BukkitRunnable {
         double z = player.getLocation().getZ();
         int view = Math.min(topology.config().overhangChunks(), world.getViewDistance());
         Set<Long> want = new HashSet<>();
+        Set<Long> have = projected.computeIfAbsent(player.getUniqueId(), ignored -> ConcurrentHashMap.newKeySet());
 
         if (x > h - view * 16.0) {
-            fillStrip(player, located, h, view, true, true, want);
+            fillStrip(player, located, h, view, true, true, want, have);
         }
         if (x < -h + view * 16.0) {
-            fillStrip(player, located, h, view, true, false, want);
+            fillStrip(player, located, h, view, true, false, want, have);
         }
         if (z > h - view * 16.0) {
-            fillStrip(player, located, h, view, false, true, want);
+            fillStrip(player, located, h, view, false, true, want, have);
         }
         if (z < -h + view * 16.0) {
-            fillStrip(player, located, h, view, false, false, want);
+            fillStrip(player, located, h, view, false, false, want, have);
         }
 
-        Set<Long> have = projected.computeIfAbsent(player.getUniqueId(), ignored -> ConcurrentHashMap.newKeySet());
+        if (!want.isEmpty()) {
+            BedrockRim.fogNearRim(player, plugin.getLogger());
+        } else {
+            BedrockRim.clearFog(player, plugin.getLogger());
+        }
         for (Long key : have) {
             if (!want.contains(key)) {
                 int cx = (int) (key >> 32);
@@ -88,7 +97,8 @@ public final class ChunkProjector extends BukkitRunnable {
             int view,
             boolean axisX,
             boolean positive,
-            Set<Long> want
+            Set<Long> want,
+            Set<Long> have
     ) {
         int seedDelta = positive ? 1 : -1;
         World neighbor = worlds.worldFor(located.seedIndex() + seedDelta, located.dimension());
@@ -113,7 +123,16 @@ public final class ChunkProjector extends BukkitRunnable {
                     srcCz = destCz - (positive ? shiftChunks : -shiftChunks);
                     srcCx = destCx;
                 }
-                want.add(pack(destCx, destCz));
+                long key = pack(destCx, destCz);
+                want.add(key);
+                if (have.contains(key)) {
+                    continue;
+                }
+                neighbor.addPluginChunkTicket(srcCx, srcCz, plugin);
+                int ticketX = srcCx;
+                int ticketZ = srcCz;
+                plugin.getServer().getScheduler().runTaskLater(plugin,
+                        () -> neighbor.removePluginChunkTicket(ticketX, ticketZ, plugin), 20L * 30);
                 neighbor.getChunkAtAsync(srcCx, srcCz, true).thenAccept(chunk -> {
                     if (!player.isOnline()) {
                         return;
