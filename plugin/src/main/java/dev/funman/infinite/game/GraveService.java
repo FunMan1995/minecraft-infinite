@@ -352,8 +352,8 @@ public final class GraveService implements Listener {
                 world.getMinHeight(), world.getMaxHeight(), dim, new GraveSpot.Column() {
                     @Override
                     public boolean replaceable(int x, int y, int z) {
-                        Material type = world.getBlockAt(x, y, z).getType();
-                        return type.isAir() || type.isReplaceable();
+                        Block block = world.getBlockAt(x, y, z);
+                        return block.getType().isAir() || block.isReplaceable();
                     }
 
                     @Override
@@ -371,7 +371,7 @@ public final class GraveService implements Listener {
         Location at = new Location(world, grave.x, grave.y, grave.z);
         if (!grave.entity) {
             Block block = at.getBlock();
-            if (block.getType().isAir() || block.getType() == Material.SKELETON_SKULL || block.getType().isReplaceable()) {
+            if (block.getType().isAir() || block.getType() == Material.SKELETON_SKULL || block.isReplaceable()) {
                 block.setType(Material.SKELETON_SKULL, false);
                 if (block.getBlockData() instanceof Rotatable rotatable) {
                     rotatable.setRotation(face(yaw));
