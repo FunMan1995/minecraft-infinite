@@ -41,10 +41,12 @@ public final class HubGuard implements Listener {
 
     private final StackWorlds worlds;
     private final Substrate substrate;
+    private final GraveService graves;
 
-    public HubGuard(StackWorlds worlds, Substrate substrate) {
+    public HubGuard(StackWorlds worlds, Substrate substrate, GraveService graves) {
         this.worlds = worlds;
         this.substrate = substrate;
+        this.graves = graves;
     }
 
     public void start(JavaPlugin plugin) {
@@ -112,6 +114,9 @@ public final class HubGuard implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onBreak(BlockBreakEvent event) {
+        if (graves.isGraveBlock(event.getBlock())) {
+            return;
+        }
         if (protect(event.getBlock().getLocation(), event.getPlayer())) {
             event.setCancelled(true);
         }
@@ -143,6 +148,9 @@ public final class HubGuard implements Listener {
         if (event.getClickedBlock() == null) {
             return;
         }
+        if (graves.isGraveBlock(event.getClickedBlock())) {
+            return;
+        }
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK
                 && event.getClickedBlock().getState() instanceof Container) {
             return;
@@ -154,6 +162,9 @@ public final class HubGuard implements Listener {
 
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onEntityInteract(PlayerInteractEntityEvent event) {
+        if (graves.isGraveStand(event.getRightClicked())) {
+            return;
+        }
         if (protect(event.getRightClicked().getLocation(), event.getPlayer())) {
             event.setCancelled(true);
         }

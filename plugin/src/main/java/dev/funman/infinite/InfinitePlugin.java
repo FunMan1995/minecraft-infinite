@@ -30,6 +30,7 @@ import org.bukkit.plugin.java.JavaPlugin;
 public final class InfinitePlugin extends JavaPlugin {
     private InfiniteApi api;
     private PackHttp packHttp;
+    private GraveService graves;
 
     @Override
     public void onEnable() {
@@ -43,7 +44,8 @@ public final class InfinitePlugin extends JavaPlugin {
 
         DragonGate dragonGate = new DragonGate(this, worlds);
         CombatTag combat = new CombatTag(worlds, config.combatTagSeconds());
-        HubGuard hub = new HubGuard(worlds, substrate);
+        graves = new GraveService(this, worlds, topology);
+        HubGuard hub = new HubGuard(worlds, substrate, graves);
         HomeStore homes = new HomeStore(this, worlds, config.maxHomes());
         TpaService tpa = new TpaService(combat, config.tpaTimeoutSeconds());
         Reincarnation reincarnation = new Reincarnation(this, substrate, worlds, homes);
@@ -53,7 +55,7 @@ public final class InfinitePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new BlackoutListener(worlds), this);
         getServer().getPluginManager().registerEvents(dragonGate, this);
         getServer().getPluginManager().registerEvents(combat, this);
-        getServer().getPluginManager().registerEvents(new GraveService(this), this);
+        getServer().getPluginManager().registerEvents(graves, this);
         getServer().getPluginManager().registerEvents(new SpawnListener(worlds), this);
         getServer().getPluginManager().registerEvents(reincarnation, this);
         getServer().getPluginManager().registerEvents(hub, this);
@@ -63,7 +65,7 @@ public final class InfinitePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PackOffers(this, substrate, packHttp), this);
 
         NmsChunkSender sender = new NmsChunkSender(getLogger());
-        InfiniteCommands.register(this, api, combat, homes, tpa, substrate, reincarnation, kits);
+        InfiniteCommands.register(this, api, combat, homes, tpa, substrate, reincarnation, kits, dragonGate);
 
         getServer().getScheduler().runTask(this, () -> {
             worlds.attachDefaultWorlds();
@@ -86,6 +88,9 @@ public final class InfinitePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (graves != null) {
+            graves.shutdown();
+        }
         if (packHttp != null) {
             packHttp.stop();
         }

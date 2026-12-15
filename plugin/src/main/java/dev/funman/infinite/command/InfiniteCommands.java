@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.IntegerArgumentType;
 import com.mojang.brigadier.arguments.StringArgumentType;
 import dev.funman.infinite.InfiniteApi;
 import dev.funman.infinite.game.CombatTag;
+import dev.funman.infinite.game.DragonGate;
 import dev.funman.infinite.game.HomeStore;
 import dev.funman.infinite.game.Reincarnation;
 import dev.funman.infinite.game.TpaService;
@@ -35,7 +36,8 @@ public final class InfiniteCommands {
             TpaService tpa,
             Substrate substrate,
             Reincarnation reincarnation,
-            KitLoadout kits
+            KitLoadout kits,
+            DragonGate dragonGate
     ) {
         plugin.getLifecycleManager().registerEventHandler(LifecycleEvents.COMMANDS, event -> {
             var registrar = event.registrar();
@@ -67,6 +69,12 @@ public final class InfiniteCommands {
                                 ));
                                 return 1;
                             })
+                            .then(Commands.literal("rim")
+                                    .requires(src -> src.getSender().isOp())
+                                    .executes(ctx -> rim(api, player(ctx.getSource().getExecutor()), dragonGate)))
+                            .then(Commands.literal("bypass")
+                                    .requires(src -> src.getSender().isOp())
+                                    .executes(ctx -> bypass(player(ctx.getSource().getExecutor()), dragonGate)))
                             .build(),
                     "Show current stack position"
             );
@@ -318,6 +326,44 @@ public final class InfiniteCommands {
         from.teleport(player.getLocation(), PlayerTeleportEvent.TeleportCause.PLUGIN);
         from.sendMessage(Component.text("TPA accepted.", NamedTextColor.GREEN));
         player.sendMessage(Component.text(from.getName() + " arrived.", NamedTextColor.GREEN));
+        return 1;
+    }
+
+    private static int rim(InfiniteApi api, Player player, DragonGate dragonGate) {
+        if (player == null) {
+            return 0;
+        }
+        if (api.worlds().isHub(player.getLocation())) {
+            player.sendMessage(Component.text("Leave the hub first. The rim is on a seed.", NamedTextColor.RED));
+            return 0;
+        }
+        StackCoord at = api.locate(player.getLocation());
+        int half = api.borderHalf(at.dimension());
+        int x = half - 4;
+        World world = player.getWorld();
+        Location dest = api.worlds().safeSpawnAt(world, x, 0);
+        dest.setYaw(-90f);
+        dest.setPitch(0f);
+        player.teleport(dest, PlayerTeleportEvent.TeleportCause.PLUGIN);
+        player.sendMessage(Component.text(
+                "At the +X rim of seed " + at.seedIndex() + " (" + at.dimension()
+                        + ", half " + half + "). Walk east to cross. Dragon lock bypass is "
+                        + (dragonGate.testBypass() ? "on." : "off. /infinite bypass toggles it."),
+                NamedTextColor.YELLOW
+        ));
+        return 1;
+    }
+
+    private static int bypass(Player player, DragonGate dragonGate) {
+        if (player == null) {
+            return 0;
+        }
+        boolean on = dragonGate.toggleTestBypass();
+        player.sendMessage(Component.text(
+                on ? "Dragon lock bypass is on. Sideways rims are open for testing."
+                        : "Dragon lock bypass is off.",
+                on ? NamedTextColor.GREEN : NamedTextColor.YELLOW
+        ));
         return 1;
     }
 

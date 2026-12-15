@@ -29,6 +29,10 @@ border-half: auto
 # auto = overworld world's seed. Integer = pin the stack origin seed.
 base-seed: auto
 
+# Operators can also toggle this with /infinite bypass. Opens sideways rims
+# without a dragon kill, for testing the edge.
+edge-test-bypass: false
+
 # Hardcore hearts / mobs. Deaths still respawn; items go to a grave.
 hardcore: true
 

@@ -1,6 +1,7 @@
 package dev.funman.infinite.stack;
 
 import dev.funman.infinite.config.InfiniteConfig;
+import dev.funman.infinite.game.SpawnSearch;
 import dev.funman.infinite.worldgen.BlankChunkGenerator;
 import dev.funman.infinite.worldgen.HubPad;
 import java.io.File;
@@ -81,7 +82,7 @@ public final class StackWorlds {
 
     /** Highest solid block at x,z, or nearby if that column is empty. */
     private Location solidColumn(World world, int x, int z) {
-        for (int radius = 0; radius <= 8; radius++) {
+        for (int radius = 0; radius <= SpawnSearch.RADIUS; radius++) {
             for (int dx = -radius; dx <= radius; dx++) {
                 for (int dz = -radius; dz <= radius; dz++) {
                     if (radius != 0 && Math.max(Math.abs(dx), Math.abs(dz)) != radius) {
@@ -91,9 +92,24 @@ public final class StackWorlds {
                     int cz = z + dz;
                     world.getChunkAt(cx >> 4, cz >> 4);
                     int y = world.getHighestBlockYAt(cx, cz);
-                    if (world.getBlockAt(cx, y, cz).getType().isSolid()) {
-                        return new Location(world, cx + 0.5, y + 1.0, cz + 0.5);
+                    Material top = world.getBlockAt(cx, y, cz).getType();
+                    int water = 0;
+                    boolean floor = false;
+                    if (top == Material.WATER || top == Material.BUBBLE_COLUMN) {
+                        for (int yy = y; yy > world.getMinHeight() && water < 12; yy--) {
+                            Material at = world.getBlockAt(cx, yy, cz).getType();
+                            if (at != Material.WATER && at != Material.BUBBLE_COLUMN) {
+                                floor = at.isSolid();
+                                break;
+                            }
+                            water++;
+                        }
                     }
+                    if (!SpawnSearch.standable(top.isSolid(), water, floor)) {
+                        continue;
+                    }
+                    int stand = water > 0 ? y - water + 1 : y + 1;
+                    return new Location(world, cx + 0.5, stand, cz + 0.5);
                 }
             }
         }
@@ -128,9 +144,10 @@ public final class StackWorlds {
         hub.setSpawnLocation(spawn);
         WorldBorder border = hub.getWorldBorder();
         border.setCenter(HubPad.spawnX(), HubPad.spawnZ());
-        border.setSize(16);
+        border.setSize(59_999_968);
         border.setDamageAmount(0);
         border.setWarningDistance(0);
+        border.setWarningTime(0);
         hub.setPVP(false);
         hub.setDifficulty(Difficulty.PEACEFUL);
         hub.setHardcore(false);
@@ -301,14 +318,15 @@ public final class StackWorlds {
         if (seedIndex == SeedNames.NOT_A_SEED || SeedNames.isHubWorld(world.getName())) {
             return;
         }
-        int half = config.halfFor(dimension);
-        int diameter = 2 * (half + config.overhangBlocks());
         WorldBorder border = world.getWorldBorder();
+        // The playable rim is the plugin fold at half(), not this border.
+        // A vanilla border here pushes and damages before the dragon message.
         border.setCenter(0.5, 0.5);
-        border.setSize(diameter);
+        border.setSize(59_999_968);
         border.setDamageAmount(0.0);
-        border.setDamageBuffer(config.overhangBlocks());
+        border.setDamageBuffer(0);
         border.setWarningDistance(0);
+        border.setWarningTime(0);
         if (config.hardcore()) {
             world.setHardcore(true);
             world.setDifficulty(Difficulty.HARD);

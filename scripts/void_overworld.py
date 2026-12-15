@@ -61,20 +61,31 @@ def overworld_dirs(level: Path) -> list[Path]:
     return found
 
 
-def is_void_overworld(level: Path) -> bool:
-    """True when overworld region files exist and none of them contain terrain."""
-    regions = []
+# A handful of leftover stone chunks must not keep a void world.
+MIN_TERRAIN_SHARE = 0.25
+
+
+def terrain_share(level: Path) -> tuple[int, int]:
+    terrain = 0
+    total = 0
     for folder in overworld_dirs(level):
         region = folder / "region"
-        if region.is_dir():
-            regions.extend(region.glob("*.mca"))
-    if not regions:
+        if not region.is_dir():
+            continue
+        for mca in region.glob("*.mca"):
+            for payload in chunk_payloads(mca.read_bytes()):
+                total += 1
+                if has_terrain(payload):
+                    terrain += 1
+    return terrain, total
+
+
+def is_void_overworld(level: Path) -> bool:
+    """True when region files exist and only a small share of chunks have terrain."""
+    terrain, total = terrain_share(level)
+    if total == 0:
         return False
-    for mca in regions:
-        for payload in chunk_payloads(mca.read_bytes()):
-            if has_terrain(payload):
-                return False
-    return True
+    return terrain / total < MIN_TERRAIN_SHARE
 
 
 def migrate_void_overworld(level: Path) -> bool:

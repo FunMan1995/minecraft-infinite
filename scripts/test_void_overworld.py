@@ -9,16 +9,22 @@ import tempfile
 from void_overworld import has_terrain, is_void_overworld, migrate_void_overworld
 
 
-def mca_with(payload: bytes) -> bytes:
-    compressed = zlib.compress(payload)
-    # Length includes the compression-type byte.
-    body = (1 + len(compressed)).to_bytes(4, "big") + bytes([2]) + compressed
-    sector = body + bytes(4096 - len(body))
+def mca_with_many(payloads: list[bytes]) -> bytes:
     header = bytearray(8192)
-    # offset 2 sectors (header occupies 2), size 1 sector. entry = offset<<8 | size
-    offset_sectors = 2
-    header[0:4] = ((offset_sectors << 8) | 1).to_bytes(4, "big")
-    return bytes(header) + sector
+    sectors = []
+    next_sector = 2
+    for index, payload in enumerate(payloads):
+        compressed = zlib.compress(payload)
+        body = (1 + len(compressed)).to_bytes(4, "big") + bytes([2]) + compressed
+        count = max(1, (len(body) + 4095) // 4096)
+        sectors.append(body + bytes(count * 4096 - len(body)))
+        header[index * 4 : index * 4 + 4] = ((next_sector << 8) | count).to_bytes(4, "big")
+        next_sector += count
+    return bytes(header) + b"".join(sectors)
+
+
+def mca_with(payload: bytes) -> bytes:
+    return mca_with_many([payload])
 
 
 class VoidOverworldTest(unittest.TestCase):
@@ -46,12 +52,22 @@ class VoidOverworldTest(unittest.TestCase):
             self.assertTrue((nether / "r.0.0.mca").exists())
             self.assertFalse(is_void_overworld(level))
 
+    def test_one_stone_chunk_among_void_is_still_void(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            level = Path(tmp)
+            region = level / "dimensions" / "minecraft" / "overworld" / "region"
+            region.mkdir(parents=True)
+            payloads = [b"minecraft:stone"] + [b"minecraft:air"] * 7
+            (region / "r.0.0.mca").write_bytes(mca_with_many(payloads))
+            self.assertTrue(is_void_overworld(level))
+
     def test_real_terrain_is_kept(self):
         with tempfile.TemporaryDirectory() as tmp:
             level = Path(tmp)
             region = level / "dimensions" / "minecraft" / "overworld" / "region"
             region.mkdir(parents=True)
-            (region / "r.0.0.mca").write_bytes(mca_with(b"minecraft:stone minecraft:dirt"))
+            payloads = [b"minecraft:stone minecraft:dirt"] * 4 + [b"minecraft:air"] * 4
+            (region / "r.0.0.mca").write_bytes(mca_with_many(payloads))
             self.assertFalse(is_void_overworld(level))
             self.assertFalse(migrate_void_overworld(level))
             self.assertTrue((region / "r.0.0.mca").exists())

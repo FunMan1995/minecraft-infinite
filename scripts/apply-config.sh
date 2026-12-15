@@ -68,6 +68,18 @@ if not geyser_dst.exists():
     src = re.sub(r"(?m)^(  uuid: ).*", rf"\g<1>{uuid.uuid4()}", src)
     geyser_dst.write_text(src, encoding="utf-8")
 
+def ensure_signaling_hybrid(text):
+    if re.search(r"(?m)^  signaling:\n", text):
+        if re.search(r"(?m)^    mode:", text):
+            return re.sub(r"(?m)^    mode:.*$", "    mode: hybrid", text, count=1)
+        return re.sub(r"(?m)^  signaling:\n", "  signaling:\n    mode: hybrid\n", text, count=1)
+    return re.sub(
+        r"(?m)^(  webrtc-port: .*\n)",
+        r"\1  signaling:\n    mode: hybrid\n",
+        text,
+        count=1,
+    )
+
 def set_bedrock(text, key, value):
     """Set one indented key under bedrock:, inserting it after port if absent."""
     pat = re.compile(rf"(?m)^(  {re.escape(key)}: ).*$")
@@ -85,6 +97,7 @@ text = geyser_dst.read_text(encoding="utf-8")
 text = re.sub(r"(?m)^(  port: )\d+", rf"\g<1>{bedrock_port}", text, count=1)
 text = set_bedrock(text, "transport", "both")
 text = set_bedrock(text, "webrtc-port", str(webrtc_port))
+text = ensure_signaling_hybrid(text)
 text = re.sub(r'(?m)^(  motd1: ).*', rf'\1"{motd}"', text, count=1)
 text = re.sub(r"(?m)^(  auth-type: ).*", r"\1floodgate", text, count=1)
 text = re.sub(r"(?m)^(  clone-remote-port: ).*", r"\1false", text, count=1)
@@ -135,6 +148,12 @@ if void_overworld.migrate_void_overworld(hub_dst):
     )
 for extra in ("subs", "kits"):
     (dest / extra).mkdir(parents=True, exist_ok=True)
+
+pack_src = pathlib.Path(root) / "bedrock" / "infinite-rim"
+pack_dst = dest / "plugins" / "Geyser-Spigot" / "packs" / "infinite-rim"
+if pack_src.is_dir():
+    shutil.copytree(pack_src, pack_dst, dirs_exist_ok=True)
+    print(f"Bedrock rim pack -> {pack_dst}")
 
 print(
     f"Config applied: Java TCP {java_port}, "
